@@ -1,1 +1,1 @@
-export { default } from 'bank20baht-strict/lint-staged'
+export { default } from '@20baht/strict/lint-staged'

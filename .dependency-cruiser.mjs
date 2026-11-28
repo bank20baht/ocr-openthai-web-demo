@@ -4,6 +4,6 @@
  * each other, shared/ knows no feature, ...) as your structure grows. Every rule is `error`:
  * a violation is a decision, not a warning.
  */
-import { makeConfig } from 'bank20baht-strict/depcruise'
+import { makeConfig } from '@20baht/strict/depcruise'
 
 export default makeConfig({ generic: true })

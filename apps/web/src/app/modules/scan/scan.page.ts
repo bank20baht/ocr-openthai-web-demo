@@ -7,8 +7,20 @@ import {
   signal,
   viewChild,
 } from '@angular/core'
-import type { FormDefinition, TabItem } from 'bank20baht-ui'
-import { BAHT_UI, BahtToastDirective } from 'bank20baht-ui-angular'
+import type { FormDefinition, TabItem } from '@20baht/ui'
+import {
+  BahtAlertDirective,
+  BahtBadgeDirective,
+  BahtButtonDirective,
+  BahtCardDirective,
+  BahtEmptyStateDirective,
+  BahtFormDirective,
+  BahtPageHeaderDirective,
+  BahtProgressDirective,
+  BahtSpinnerDirective,
+  BahtTabsDirective,
+  BahtToastDirective,
+} from '@20baht/angular'
 import { decodeImage, imageKind } from '../../core/image/decode'
 import { OcrService } from '../../core/ocr/ocr.service'
 import { pageConfidence, type OcrLine, type OcrResult } from '../../core/ocr/protocol'
@@ -22,7 +34,19 @@ type ScanState = 'empty' | 'decoding' | 'reading' | 'done' | 'failed'
 /** One scan: pick a photo on the left, read its text on the right. Everything stays on this machine. */
 @Component({
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [BAHT_UI],
+  imports: [
+    BahtAlertDirective,
+    BahtBadgeDirective,
+    BahtButtonDirective,
+    BahtCardDirective,
+    BahtEmptyStateDirective,
+    BahtFormDirective,
+    BahtPageHeaderDirective,
+    BahtProgressDirective,
+    BahtSpinnerDirective,
+    BahtTabsDirective,
+    BahtToastDirective,
+  ],
   selector: 'app-scan-page',
   templateUrl: './scan.page.html',
   styleUrl: './scan.page.css',

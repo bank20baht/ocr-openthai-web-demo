@@ -1,4 +1,4 @@
-import { knip } from 'bank20baht-strict/knip'
+import { knip } from '@20baht/strict/knip'
 
 export default knip({
   workspaces: {

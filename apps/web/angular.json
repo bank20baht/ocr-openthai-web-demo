@@ -31,7 +31,7 @@
                 "output": "ort"
               }
             ],
-            "styles": ["node_modules/bank20baht-ui/dist/tokens.css", "src/styles.css"]
+            "styles": ["node_modules/@20baht/ui/dist/tokens.css", "src/styles.css"]
           },
           "configurations": {
             "production": {

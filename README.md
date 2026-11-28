@@ -10,7 +10,7 @@ server, files never leave the machine. Accepts `.jpg` and `.HEIC`.
 
 The app lives in [`apps/web`](apps/web) (see its README for how it works and how to deploy).
 
-Bun-workspace monorepo scaffolded by [`bank20baht-cli`](https://github.com/bank20baht/bahtui)
+Bun-workspace monorepo scaffolded by [`@20baht/cli`](https://www.npmjs.com/package/@20baht/cli)
 (`bahtui new`): apps under `apps/*`, shared libraries under `packages/*`.
 
 ## Quickstart
@@ -38,10 +38,10 @@ matching workspace entry so dead-code checks cover it.
 
 - **ESLint 10 + typescript-eslint** (`eslint.config.ts`), **Prettier** (no semi,
   single quotes, width 100), **knip** — all run by `bun run check`. Their config comes from
-  `bank20baht-strict`: bump it to take rule updates (Renovate does this); put app overrides
+  `@20baht/strict`: bump it to take rule updates (Renovate does this); put app overrides
   last, each with a reason.
 - **husky** hooks: `pre-commit` → lint-staged, `commit-msg` → commitlint
   (Conventional Commits), `pre-push` → `bun run check`.
-- `tsconfig.base.json` — extends `bank20baht-strict/tsconfig/base.json` (strict,
+- `tsconfig.base.json` — extends `@20baht/strict/tsconfig/base.json` (strict,
   `verbatimModuleSyntax`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, ...).
   Extend it from each workspace's `tsconfig.json`.

@@ -1,1 +1,1 @@
-export { default } from 'bank20baht-strict/commitlint'
+export { default } from '@20baht/strict/commitlint'

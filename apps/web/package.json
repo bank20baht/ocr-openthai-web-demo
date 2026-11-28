@@ -16,12 +16,12 @@
     "deploy": "bun run build && wrangler pages deploy dist/web/browser --project-name openthai-ocr-text-demo --branch main"
   },
   "dependencies": {
+    "@20baht/angular": "0.3.46",
+    "@20baht/ui": "0.3.46",
     "@angular/common": "^22.2.0",
     "@angular/compiler": "^22.2.0",
     "@angular/core": "^22.2.0",
     "@angular/platform-browser": "^22.2.0",
-    "bank20baht-ui": "0.19.3",
-    "bank20baht-ui-angular": "0.2.1",
     "dompurify": "3.4.17",
     "flatpickr": "4.6.13",
     "heic-to": "1.6.7",

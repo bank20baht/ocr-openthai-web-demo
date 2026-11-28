@@ -5,7 +5,7 @@ Live: <https://openthai-ocr-text-demo.pages.dev>
 Angular app that reads Thai and English text from a photo of a document with
 [OpenThai2.1-OCR-Text](https://huggingface.co/iapp/OpenThai2.1-OCR-Text-20261118). There is no server:
 the model runs on the user's machine (ONNX Runtime Web, WebAssembly, in a Web Worker), and the
-picked file never leaves the browser. UI is bank20baht-ui.
+picked file never leaves the browser. UI is @20baht/ui.
 
 ```sh
 bun run dev      # http://localhost:4200 — fetches the model into public/models/ first
