@@ -9,7 +9,7 @@ exports text, JSON or a searchable PDF.
 
 **Live demo: <https://openthai-ocr-text-demo.pages.dev>**
 
-![OpenThai OCR demo: the scanned document with each read line boxed on the left, the extracted Thai text on the right](docs/screenshot.png)
+![OpenThai OCR demo: two pages picked at once, the first with each read line boxed on the left; on the right its Thai text, editable, with copy, .txt, .json and searchable-PDF export](docs/screenshot.png)
 
 The app lives in [`apps/web`](apps/web) (see its README for how it works and how to deploy).
 
