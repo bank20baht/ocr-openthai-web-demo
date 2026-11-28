@@ -2,19 +2,22 @@
  * OpenThai2.2-OCR-Text in the browser: a port of the model's own runtime (runtime/line_engine.py,
  * v2.2.1) onto its ONNX networks and OffscreenCanvas.
  *
- *   page -> detector (probability map -> DB boxes, unclipped) -> [deskew, detect again]
+ *   page -> detector (probability map -> DB boxes, unclipped) -> [sideways: quarter turn]
+ *        -> [deskew, detect again]
  *        -> each line cut at height 48, background flattened -> recognizer (batched by width)
  *        -> greedy CTC decode -> [rec2 re-read of Latin look-alikes inside Thai words]
  *        -> reading order -> [floating marks put back, their line read again]
+ *        -> [reads badly: upside down? turn 180, read again]
  *        -> Thai clean-up, decimal points -> line filter -> [๙ check: judge9 on each ๕] -> text
  *
- * Not ported: quarter-turn orientation (sideways / upside-down pages), splitting a line at a wide
- * blank gap, word boxes, and the options 2.2.1 ships turned off (short_pad, rescan, paragraphs,
+ * Not ported: splitting a line at a wide blank gap, word boxes, and the options 2.2.1 ships turned off (short_pad, rescan, paragraphs,
  * 2.2.0's dewarping of phone photos, which also needs a 32 MB model the repository does not hold).
  * EXIF rotation is applied by the browser when it decodes the photo.
  */
 import {
   applyAffine,
+  composeAffine,
+  IDENTITY,
   invertAffine,
   mapQuad,
   minAreaRect,
@@ -33,6 +36,17 @@ import { clean, dropReason } from './filter'
 import { attachMarks } from './marks'
 import { decimalPoint, mixedLatin } from './thai-text'
 import { NINE, nineTensor, nineWindow, onlyNines, type CharSpan } from './nine'
+import {
+  flipQuad,
+  flipSample,
+  readsBetterFlipped,
+  rotationOf,
+  sidewaysSample,
+  sidewaysTurn,
+  turnMap,
+  type Rotation,
+  type Turn,
+} from './orient'
 
 /** One ONNX network: a float32 tensor in, its first output back. */
 export type Net = (
@@ -175,6 +189,16 @@ function deskew(page: Canvas, angle: number): { canvas: Canvas; map: Affine } {
   return { canvas, map }
 }
 
+/** The page turned a quarter (k = +1 counter-clockwise, -1 clockwise) or a half, and the map. */
+function turnPage(page: Canvas, k: Turn): { canvas: Canvas; map: Affine } {
+  const { map, w, h } = turnMap(k, page.width, page.height)
+  const canvas = new OffscreenCanvas(w, h)
+  const ctx = context(canvas)
+  ctx.setTransform(map[0], map[3], map[1], map[4], map[2], map[5])
+  ctx.drawImage(page, 0, 0)
+  return { canvas, map }
+}
+
 /** The detector's input: RGBA -> normalised BGR planes (mean/std apply to B, G, R in order). */
 function detTensor(rgba: Uint8ClampedArray, plane: number): Float32Array {
   const x = new Float32Array(3 * plane)
@@ -313,8 +337,6 @@ export class LineOcr {
    * rec2, whose reading is kept if it has fewer of them.
    */
   async readBoxes(gray: Gray, boxes: readonly Quad[], progress: Progress): Promise<BoxRead[]> {
-    const { height, maxWidth } = CONFIG.rec
-    const cut = (q: Quad) => flatten(cutLine(gray, q, height, maxWidth))
     const tall = boxes.flatMap((b, i) => {
       const { w, h } = quadSize(b)
       return h >= 1.5 * w ? [{ i, b }] : []
@@ -324,7 +346,7 @@ export class LineOcr {
       ...tall.map((t) => turnQuad(t.b, 1)),
       ...tall.map((t) => turnQuad(t.b, -1)),
     ]
-    const crops = quads.map(cut)
+    const crops = this.cuts(gray, quads)
     const res = await this.recognize(crops, progress)
     const out: BoxRead[] = res.slice(0, boxes.length).map((r) => ({ ...r, turned: false }))
     tall.forEach(({ i: n }, j) => {
@@ -401,6 +423,44 @@ export class LineOcr {
     return out
   }
 
+  // -- orientation -----------------------------------------------------------
+  /** Line crops as the recognizer reads them: cut at its height, background flattened. */
+  private cuts(gray: Gray, quads: readonly Quad[]): Gray[] {
+    const { height, maxWidth } = CONFIG.rec
+    return quads.map((q) => flatten(cutLine(gray, q, height, maxWidth)))
+  }
+
+  /** The turn that stands a sideways page upright, or 0 (LineOCR._sideways). */
+  async sideways(page: Canvas, boxes: readonly Quad[]): Promise<Turn | 0> {
+    const vert = sidewaysSample(boxes)
+    if (vert.length === 0) return 0
+    const gray = toGray(pixelsOf(page), page.width, page.height)
+    const ccw = vert.map((q) => turnQuad(q, 1))
+    const cw = vert.map((q) => turnQuad(q, -1))
+    const res = await this.recognize(this.cuts(gray, [...ccw, ...cw]), noProgress)
+    const conf = res.map((r) => r.confidence)
+    return sidewaysTurn(conf.slice(0, vert.length), conf.slice(vert.length))
+  }
+
+  /** Whether a page that reads badly reads clearly better upside down (LineOCR._upside_down). */
+  async upsideDown(
+    gray: Gray,
+    boxes: readonly Quad[],
+    reads: readonly BoxRead[],
+  ): Promise<boolean> {
+    const idx = flipSample(boxes, reads)
+    if (idx.length === 0) return false
+    const quads = idx.flatMap((i) => {
+      const b = boxes[i]
+      return b ? [flipQuad(b)] : []
+    })
+    const flipped = await this.recognize(this.cuts(gray, quads), noProgress)
+    return readsBetterFlipped(
+      idx.map((i) => reads[i]?.confidence ?? 0),
+      flipped.map((r) => r.confidence),
+    )
+  }
+
   // -- page ------------------------------------------------------------------
   async read(image: ImageBitmap, progress: Progress): Promise<OcrResult> {
     const scale = Math.min(1, CONFIG.maxSide / Math.max(image.width, image.height))
@@ -415,32 +475,56 @@ export class LineOcr {
     const t0 = performance.now()
     progress('detect', 0, 1)
     let boxes = await this.detect(page)
-    let toPage: Affine = [1, 0, 0, 0, 1, 0]
+    {
+      const { width: w, height: h } = page
+      if (boxes.length === 0 && h <= 200 && w >= 1.5 * h) {
+        // A small line-shaped image with nothing found: read it whole as one line.
+        boxes = [
+          [
+            [0, 0],
+            [w - 1, 0],
+            [w - 1, h - 1],
+            [0, h - 1],
+          ],
+        ]
+      }
+    }
+    /** The original image (scaled) -> the page being read. */
+    let toPage: Affine = IDENTITY
+    const turn = (k: Turn) => {
+      const turned = turnPage(page, k)
+      page = turned.canvas
+      toPage = composeAffine(turned.map, toPage)
+    }
+    const k = await this.sideways(page, boxes)
+    let rotation: Rotation = 0
+    if (k !== 0) {
+      turn(k)
+      rotation = rotationOf(k)
+      boxes = await this.detect(page)
+    }
     const skew = pageSkew(boxes)
     const straightened = Math.abs(skew) >= CONFIG.deskewAbove
     if (straightened) {
       const turned = deskew(page, skew)
       page = turned.canvas
-      toPage = turned.map
+      toPage = composeAffine(turned.map, toPage)
       boxes = await this.detect(page)
-    }
-    const { width: pw, height: ph } = page
-    if (boxes.length === 0 && ph <= 200 && pw >= 1.5 * ph) {
-      // A small line-shaped image with nothing found: read it whole as one line.
-      boxes = [
-        [
-          [0, 0],
-          [pw - 1, 0],
-          [pw - 1, ph - 1],
-          [0, ph - 1],
-        ],
-      ]
     }
     progress('detect', 1, 1)
     const t1 = performance.now()
 
-    const gray = toGray(pixelsOf(page), pw, ph)
-    const reads = await this.readBoxes(gray, boxes, progress)
+    let gray = toGray(pixelsOf(page), page.width, page.height)
+    let reads = await this.readBoxes(gray, boxes, progress)
+    if (rotation === 0 && (await this.upsideDown(gray, boxes, reads))) {
+      turn(2)
+      rotation = rotationOf(2)
+      progress('detect', 0, 1)
+      boxes = await this.detect(page)
+      progress('detect', 1, 1)
+      gray = toGray(pixelsOf(page), page.width, page.height)
+      reads = await this.readBoxes(gray, boxes, progress)
+    }
 
     const raw = reads.map((r) => r.text)
     const rows = readingOrder(boxes, pageSkew(boxes), raw)
@@ -494,6 +578,7 @@ export class LineOcr {
       lines,
       dropped,
       deskew: straightened ? Math.round(skew * 100) / 100 : 0,
+      rotation,
       width: image.width,
       height: image.height,
       timing: {

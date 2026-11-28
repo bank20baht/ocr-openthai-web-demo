@@ -3,7 +3,9 @@
 Thai + English document OCR that runs entirely in the browser:
 [OpenThai2.2-OCR-Text](https://huggingface.co/iapp/OpenThai2.2-OCR-Text-20261127) (v2.2.1: old-style ๙ corrected;
 2.2.0's dewarping not included) on ONNX Runtime Web, no
-server, files never leave the machine. Accepts `.jpg` and `.HEIC`.
+server, files never leave the machine. Accepts `.jpg`, `.png`, `.webp`, `.HEIC` and `.pdf`
+(several files at once, dropped or pasted too), turns sideways and upside-down pages upright, and
+exports text, JSON or a searchable PDF.
 
 **Live demo: <https://openthai-ocr-text-demo.pages.dev>**
 

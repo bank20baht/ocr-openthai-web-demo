@@ -17,3 +17,11 @@ body {
   max-width: 1200px;
   padding: var(--baht-space-5);
 }
+
+/* The scan page's editable text (drawn by <baht-textarea>, outside the page's own styles): Thai
+   needs the taller line height to keep its marks apart. */
+.ocr-text textarea {
+  max-height: 70vh;
+  font-size: var(--baht-text-md);
+  line-height: 1.8;
+}

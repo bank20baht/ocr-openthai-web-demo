@@ -1,5 +1,6 @@
 /** What the page and the OCR worker say to each other. */
 import type { Point } from './geometry'
+import type { Rotation } from './orient'
 
 export type OcrLine = {
   readonly text: string
@@ -18,6 +19,8 @@ export type OcrResult = {
   readonly dropped: number
   /** Degrees the page was straightened by before reading. */
   readonly deskew: number
+  /** Degrees the page was turned clockwise to stand upright (a sideways or upside-down photo). */
+  readonly rotation: Rotation
   readonly width: number
   readonly height: number
   readonly timing: { readonly detMs: number; readonly recMs: number; readonly lines: number }

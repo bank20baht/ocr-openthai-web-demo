@@ -218,3 +218,15 @@ export function invertAffine(m: Affine): Affine {
   const e = m[0] / det
   return [a, b, -(a * m[2] + b * m[5]), d, e, -(d * m[2] + e * m[5])]
 }
+
+export const IDENTITY: Affine = [1, 0, 0, 0, 1, 0]
+
+/** m after n: the map that applies n first, then m. */
+export const composeAffine = (m: Affine, n: Affine): Affine => [
+  m[0] * n[0] + m[1] * n[3],
+  m[0] * n[1] + m[1] * n[4],
+  m[0] * n[2] + m[1] * n[5] + m[2],
+  m[3] * n[0] + m[4] * n[3],
+  m[3] * n[1] + m[4] * n[4],
+  m[3] * n[2] + m[4] * n[5] + m[5],
+]

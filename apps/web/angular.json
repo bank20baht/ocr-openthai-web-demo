@@ -20,6 +20,7 @@
             "browser": "src/main.ts",
             "tsConfig": "tsconfig.app.json",
             "webWorkerTsConfig": "tsconfig.worker.json",
+            "allowedCommonJsDependencies": ["pako"],
             "assets": [
               {
                 "glob": "**/*",
@@ -29,6 +30,16 @@
                 "glob": "ort-wasm-simd-threaded.{mjs,wasm}",
                 "input": "node_modules/onnxruntime-web/dist",
                 "output": "ort"
+              },
+              {
+                "glob": "pdf.worker.min.mjs",
+                "input": "node_modules/pdfjs-dist/build",
+                "output": "pdfjs"
+              },
+              {
+                "glob": "{wasm,cmaps,standard_fonts}/**/*",
+                "input": "node_modules/pdfjs-dist",
+                "output": "pdfjs"
               }
             ],
             "styles": ["node_modules/@20baht/ui/dist/tokens.css", "src/styles.css"]

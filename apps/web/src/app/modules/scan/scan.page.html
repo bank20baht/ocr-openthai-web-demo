@@ -1,7 +1,7 @@
 <div class="app-page scan">
   <baht-page-header
     heading="สแกนเอกสาร"
-    description="อ่านข้อความภาษาไทยและอังกฤษจากภาพเอกสารด้วย OpenThai2.2-OCR-Text โมเดลทำงานบนเครื่องของคุณ ภาพไม่ถูกส่งออกไปไหน"
+    description="อ่านข้อความภาษาไทยและอังกฤษจากภาพหรือ PDF ของเอกสารด้วย OpenThai2.2-OCR-Text โมเดลทำงานบนเครื่องของคุณ ไฟล์ไม่ถูกส่งออกไปไหน"
   >
     <div data-slot="meta" class="meta">
       <baht-badge
@@ -36,36 +36,103 @@
     dismissible
     (bahtDismiss)="error.set(null)"
   ></baht-alert>
+  } @if (notice(); as message) {
+  <baht-alert
+    tone="warning"
+    [message]="message"
+    dismissible
+    (bahtDismiss)="notice.set(null)"
+  ></baht-alert>
+  } @if (pages().length > 1) {
+  <div class="pager">
+    <baht-pagination
+      [page]="current() + 1"
+      [totalPages]="pages().length"
+      (bahtPageChange)="goTo($event.page)"
+    ></baht-pagination>
+  </div>
   }
 
   <div class="split">
-    <baht-card heading="ตัวอย่างเอกสาร" [subtitle]="preview()?.name ?? 'ยังไม่ได้เลือกไฟล์'">
+    <baht-card heading="ตัวอย่างเอกสาร" [subtitle]="page()?.name ?? 'ยังไม่ได้เลือกไฟล์'">
+      @if (page()) {
+      <div data-slot="actions" class="actions">
+        @if (region()) {
+        <baht-button
+          variant="ghost"
+          size="sm"
+          icon="refresh"
+          [disabled]="busy()"
+          (click)="readWholePage()"
+        >
+          อ่านทั้งหน้า
+        </baht-button>
+        }
+        <baht-button
+          [variant]="selecting() ? 'primary' : 'secondary'"
+          size="sm"
+          icon="resize"
+          [disabled]="busy() || !result()"
+          (click)="toggleSelecting()"
+        >
+          {{ selecting() ? 'ยกเลิกการเลือก' : 'อ่านเฉพาะส่วน' }}
+        </baht-button>
+      </div>
+      }
       <div class="pane">
-        @if (preview(); as p) {
-        <figure class="sheet">
-          <img [src]="p.url" [alt]="'ภาพเอกสาร ' + p.name" />
+        @if (page(); as p) { @if (selecting()) {
+        <p class="hint">ลากกรอบบนภาพรอบส่วนที่ต้องการอ่าน</p>
+        }
+        <figure
+          #sheet
+          class="sheet"
+          [class.selecting]="selecting()"
+          (pointerdown)="onPointerDown($event)"
+          (pointermove)="onPointerMove($event)"
+          (pointerup)="onPointerUp()"
+          (pointercancel)="drag.set(null)"
+        >
+          <img [src]="p.url" [alt]="'ภาพเอกสาร ' + p.name" draggable="false" />
           @if (result(); as r) {
           <svg
             class="boxes"
             [attr.viewBox]="'0 0 ' + r.width + ' ' + r.height"
             preserveAspectRatio="none"
-            aria-hidden="true"
           >
             @for (points of polygons(); track $index) {
-            <polygon [attr.points]="points" [class.active]="hovered() === $index"></polygon>
+            <polygon
+              [attr.points]="points"
+              [class.active]="hovered() === $index"
+              (click)="showLine($index)"
+              (mouseenter)="hovered.set($index)"
+              (mouseleave)="hovered.set(null)"
+            >
+              <title>{{ r.lines[$index]?.text }}</title>
+            </polygon>
             }
           </svg>
+          } @if (shownRegion(); as g) {
+          <div
+            class="region"
+            [class.drawing]="drag() !== null"
+            [style.left]="percentOf(g.x, result()?.width ?? 1)"
+            [style.top]="percentOf(g.y, result()?.height ?? 1)"
+            [style.width]="percentOf(g.w, result()?.width ?? 1)"
+            [style.height]="percentOf(g.h, result()?.height ?? 1)"
+          ></div>
           }
         </figure>
-        @if (p.converted) {
+        @if (p.converted === 'heic') {
         <p class="muted">แปลง HEIC เป็น JPEG ในเบราว์เซอร์แล้ว</p>
+        } @else if (p.converted === 'pdf') {
+        <p class="muted">วาดหน้า PDF เป็นภาพในเบราว์เซอร์แล้ว</p>
         } } @else if (state() === 'decoding') {
-        <div class="center"><baht-spinner size="lg" label="กำลังเปิดภาพ"></baht-spinner></div>
+        <div class="center"><baht-spinner size="lg" label="กำลังเปิดไฟล์"></baht-spinner></div>
         } @else {
         <baht-empty-state
           icon="folder"
           message="ยังไม่มีเอกสาร"
-          hint="เลือกภาพ .jpg หรือ .HEIC ด้านบน"
+          hint="เลือกภาพ (.jpg .png .webp .HEIC) หรือ PDF ด้านบน หรือลากไฟล์มาวางตรงไหนก็ได้"
         ></baht-empty-state>
         }
       </div>
@@ -73,23 +140,37 @@
 
     <baht-card heading="ผลลัพธ์" [subtitle]="summary()">
       <div data-slot="actions" class="actions">
-        <baht-button
-          variant="ghost"
-          size="sm"
-          icon="copy"
-          [disabled]="!result()?.text"
-          (click)="copy()"
-        >
+        <baht-button variant="ghost" size="sm" icon="copy" [disabled]="!hasText()" (click)="copy()">
           คัดลอก
         </baht-button>
         <baht-button
           variant="secondary"
           size="sm"
           icon="download"
-          [disabled]="!result()?.text"
-          (click)="download()"
+          [disabled]="!hasText()"
+          (click)="downloadText()"
         >
           .txt
+        </baht-button>
+        <baht-button
+          variant="secondary"
+          size="sm"
+          icon="code"
+          [disabled]="!hasText()"
+          (click)="downloadJson()"
+        >
+          .json
+        </baht-button>
+        <baht-button
+          variant="secondary"
+          size="sm"
+          icon="file-check"
+          [disabled]="!hasText() || busy()"
+          [loading]="exporting()"
+          loadingLabel="กำลังสร้าง PDF"
+          (click)="downloadPdf()"
+        >
+          PDF ค้นหาได้
         </baht-button>
       </div>
       <div class="pane">
@@ -102,11 +183,31 @@
           ></baht-progress>
           <p class="muted">{{ progressLabel() }}</p>
         </div>
-        } @else if (result(); as r) {
-        <baht-tabs label="มุมมองผลลัพธ์" [tabs]="tabs()" [(value)]="tab"></baht-tabs>
-        @if (tab() === 'text') { @if (r.text) {
-        <pre class="ocr-text" lang="th">{{ r.text }}</pre>
-        } @else {
+        } @if (result(); as r) {
+        <div class="toolbar">
+          <baht-tabs label="มุมมองผลลัพธ์" [tabs]="tabs()" [(value)]="tab"></baht-tabs>
+          <baht-form
+            class="digits"
+            [form]="digitsForm"
+            (bahtChange)="setDigits($event)"
+          ></baht-form>
+        </div>
+        @if (tab() === 'text') { @if (r.text || edited()) {
+        <baht-form
+          class="ocr-text"
+          lang="th"
+          [form]="textForm"
+          [value]="textValue()"
+          (bahtChange)="onEdit($event)"
+        ></baht-form>
+        @if (edited()) {
+        <div class="edited">
+          <span class="muted">แก้ไขข้อความแล้ว (คัดลอกและ .txt ใช้ข้อความที่แก้)</span>
+          <baht-button variant="ghost" size="sm" icon="refresh" (click)="resetEdit()">
+            คืนค่าที่อ่านได้
+          </baht-button>
+        </div>
+        } } @else {
         <baht-empty-state
           icon="search-slash"
           message="ไม่พบข้อความ"
@@ -116,20 +217,36 @@
         <ol class="lines" lang="th">
           @for (line of r.lines; track $index) {
           <li
+            [id]="'line-' + $index"
             [class.active]="hovered() === $index"
             (mouseenter)="hovered.set($index)"
             (mouseleave)="hovered.set(null)"
           >
-            <span class="line-text">{{ line.text }}</span>
-            <baht-badge [tone]="tone(line)" [label]="percent(line.confidence)"></baht-badge>
+            <span class="line-text">{{ lineText(line) }}</span>
+            <span class="line-meta">
+              <baht-badge [tone]="tone(line)" [label]="percent(line.confidence)"></baht-badge>
+              <baht-button
+                variant="ghost"
+                size="sm"
+                icon="copy"
+                icon-only
+                label="คัดลอกบรรทัดนี้"
+                (focus)="hovered.set($index)"
+                (click)="copyLine(line)"
+              ></baht-button>
+            </span>
           </li>
           }
         </ol>
+        } @if (region()) {
+        <p class="muted">อ่านเฉพาะส่วนที่เลือกของหน้านี้</p>
+        } @if (rotationText(); as t) {
+        <p class="muted">{{ t }}</p>
         } @if (r.deskew !== 0) {
         <p class="muted">หมุนภาพให้ตรง {{ r.deskew }}° ก่อนอ่าน</p>
         } @if (r.dropped > 0) {
         <p class="muted">ตัด {{ r.dropped }} บรรทัดที่ไม่น่าเชื่อถือ (ตรายาง ลายเซ็น จุดรบกวน)</p>
-        } } @else {
+        } } @else if (!busy()) {
         <baht-empty-state
           icon="empty-box"
           message="ยังไม่มีผลลัพธ์"
@@ -139,5 +256,11 @@
       </div>
     </baht-card>
   </div>
+
+  @if (dragging()) {
+  <div class="drop-overlay" aria-hidden="true">
+    <p>วางไฟล์เพื่ออ่านข้อความ</p>
+  </div>
+  }
 </div>
 <baht-toast></baht-toast>

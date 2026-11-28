@@ -4,8 +4,13 @@
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: require-corp
 
-# Model files and ONNX Runtime's WebAssembly are pinned by version; cache them for a week.
+# Model files, ONNX Runtime's WebAssembly, pdf.js's files and the PDF font are pinned by version;
+# cache them for a week.
 /models/*
   Cache-Control: public, max-age=604800
 /ort/*
+  Cache-Control: public, max-age=604800
+/pdfjs/*
+  Cache-Control: public, max-age=604800
+/fonts/*
   Cache-Control: public, max-age=604800
