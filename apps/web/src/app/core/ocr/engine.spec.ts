@@ -28,7 +28,19 @@ describe('ctcDecode', () => {
   })
 
   it('has zero confidence when nothing is read', () => {
-    expect(ctcDecode(frames(0, 0), 0, 2, 4, chars)).toEqual({ text: '', confidence: 0 })
+    expect(ctcDecode(frames(0, 0), 0, 2, 4, chars)).toEqual({ text: '', confidence: 0, chars: [] })
+  })
+
+  // line_engine._ctc_detail: a run of frames t..end is the share t*stride/width .. end*stride/width
+  // of the crop, capped at 1.
+  it('places each character over the frames of its run', () => {
+    // 8 frames over a 32-column input (stride 4) of a crop 20 columns wide
+    const r = ctcDecode(frames(1, 1, 0, 2, 0, 0, 3, 3), 0, 8, 4, chars, 4, 20)
+    expect(r.chars).toEqual([
+      { ch: 'ก', x0: 0, x1: 0.4 },
+      { ch: 'ข', x0: 0.6, x1: 0.8 },
+      { ch: ' ', x0: 1, x1: 1 },
+    ])
   })
 })
 
