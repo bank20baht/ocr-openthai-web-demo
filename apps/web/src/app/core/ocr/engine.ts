@@ -1,16 +1,17 @@
 /**
- * OpenThai2.1-OCR-Text in the browser: a port of the model's own runtime (runtime/line_engine.py,
- * v2.1.4) onto its ONNX networks and OffscreenCanvas.
+ * OpenThai2.2-OCR-Text in the browser: a port of the model's own runtime (runtime/line_engine.py,
+ * v2.2.1) onto its ONNX networks and OffscreenCanvas.
  *
  *   page -> detector (probability map -> DB boxes, unclipped) -> [deskew, detect again]
  *        -> each line cut at height 48, background flattened -> recognizer (batched by width)
  *        -> greedy CTC decode -> [rec2 re-read of Latin look-alikes inside Thai words]
  *        -> reading order -> [floating marks put back, their line read again]
- *        -> Thai clean-up, decimal points -> line filter -> text
+ *        -> Thai clean-up, decimal points -> line filter -> [๙ check: judge9 on each ๕] -> text
  *
  * Not ported: quarter-turn orientation (sideways / upside-down pages), splitting a line at a wide
- * blank gap, word boxes, and the options 2.1.4 ships turned off (short_pad, rescan, paragraphs,
- * 2.2's dewarp). EXIF rotation is applied by the browser when it decodes the photo.
+ * blank gap, word boxes, and the options 2.2.1 ships turned off (short_pad, rescan, paragraphs,
+ * 2.2.0's dewarping of phone photos, which also needs a 32 MB model the repository does not hold).
+ * EXIF rotation is applied by the browser when it decodes the photo.
  */
 import {
   applyAffine,
@@ -31,6 +32,7 @@ import type { OcrLine, OcrResult, Stage } from './protocol'
 import { clean, dropReason } from './filter'
 import { attachMarks } from './marks'
 import { decimalPoint, mixedLatin } from './thai-text'
+import { NINE, nineTensor, nineWindow, onlyNines, type CharSpan } from './nine'
 
 /** One ONNX network: a float32 tensor in, its first output back. */
 export type Net = (
@@ -69,9 +71,25 @@ function context(canvas: Canvas): OffscreenCanvasRenderingContext2D {
 const pixelsOf = (canvas: Canvas): Uint8ClampedArray =>
   context(canvas).getImageData(0, 0, canvas.width, canvas.height).data
 
+/** The best class of one frame and its probability. */
+function bestOf(probs: Float32Array, base: number, classes: number): [number, number] {
+  let best = 0
+  let bestP = probs[base] ?? 0
+  for (let c = 1; c < classes; c++) {
+    const p = probs[base + c] ?? 0
+    if (p > bestP) {
+      bestP = p
+      best = c
+    }
+  }
+  return [best, bestP]
+}
+
 /**
  * Greedy CTC over one sequence of softmax frames: the best class per frame, runs collapsed,
  * blanks (class 0) dropped. Confidence is the mean of each kept run's first-frame probability.
+ * Each character also says which share of the crop it was read from: its run's frames t..end
+ * times `stride` (input columns per frame) over the crop's `width` (line_engine._ctc_detail).
  */
 export function ctcDecode(
   probs: Float32Array,
@@ -79,30 +97,34 @@ export function ctcDecode(
   frames: number,
   classes: number,
   chars: readonly string[],
-): { text: string; confidence: number } {
-  let text = ''
+  stride = 1,
+  width = frames,
+): { text: string; confidence: number; chars: CharSpan[] } {
+  const best = Array.from({ length: frames }, (_, f) =>
+    bestOf(probs, offset + f * classes, classes),
+  )
+  const spans: CharSpan[] = []
   let sum = 0
-  let kept = 0
-  let prev = -1
-  for (let t = 0; t < frames; t++) {
-    const base = offset + t * classes
-    let best = 0
-    let bestP = probs[base] ?? 0
-    for (let c = 1; c < classes; c++) {
-      const p = probs[base + c] ?? 0
-      if (p > bestP) {
-        bestP = p
-        best = c
-      }
+  let t = 0
+  while (t < frames) {
+    const [id, p] = best[t] ?? [0, 0]
+    let end = t + 1
+    while (end < frames && best[end]?.[0] === id) end++
+    if (id !== 0) {
+      spans.push({
+        ch: chars[id] ?? '',
+        x0: Math.min(1, (t * stride) / width),
+        x1: Math.min(1, (end * stride) / width),
+      })
+      sum += p
     }
-    if (best !== prev && best !== 0) {
-      text += chars[best] ?? ''
-      sum += bestP
-      kept++
-    }
-    prev = best
+    t = end
   }
-  return { text, confidence: kept === 0 ? 0 : sum / kept }
+  return {
+    text: spans.map((s) => s.ch).join(''),
+    confidence: spans.length === 0 ? 0 : sum / spans.length,
+    chars: spans,
+  }
 }
 
 /** Median colour of the page's outer rows and columns: what deskewing fills the corners with. */
@@ -184,7 +206,8 @@ export function dbBoxes(prob: Float32Array, pw: number, ph: number): Quad[] {
     })
 }
 
-type Read = { text: string; confidence: number }
+/** chars: where each character was read along the crop; null when read turned (no positions). */
+type Read = { text: string; confidence: number; chars: CharSpan[] | null }
 /** turned: read from a tall box turned sideways (not a candidate for rec2). */
 export type BoxRead = Read & { turned: boolean }
 
@@ -198,6 +221,8 @@ export class LineOcr {
     private readonly chars: readonly string[],
     /** The second recognizer, trained with loopless Thai fonts too; null = off. */
     private readonly rec2: Net | null = null,
+    /** The ๙ classifier of 2.2.1 (judge9.onnx); null = off, 2.2.0's output. */
+    private readonly judge9: Net | null = null,
   ) {}
 
   static charset(dict: string): string[] {
@@ -240,7 +265,7 @@ export class LineOcr {
   async recognize(crops: Gray[], progress: Progress, net: Net = this.rec): Promise<Read[]> {
     const c = CONFIG.rec
     const H = c.height
-    const out: Read[] = crops.map(() => ({ text: '', confidence: 0 }))
+    const out: Read[] = crops.map(() => ({ text: '', confidence: 0, chars: [] }))
     const order = crops
       .map((_, i) => i)
       .sort((a, b) => (crops[a]?.width ?? 0) - (crops[b]?.width ?? 0))
@@ -265,7 +290,16 @@ export class LineOcr {
       const frames = res.dims[1] ?? 0
       const classes = res.dims[2] ?? 0
       idx.forEach((i, n) => {
-        out[i] = ctcDecode(res.data, n * frames * classes, frames, classes, this.chars)
+        const width = Math.max(1, Math.min(W, crops[i]?.width ?? 0))
+        out[i] = ctcDecode(
+          res.data,
+          n * frames * classes,
+          frames,
+          classes,
+          this.chars,
+          W / frames,
+          width,
+        )
       })
       progress('recognize', Math.min(b + c.batch, order.length), order.length)
     }
@@ -296,7 +330,9 @@ export class LineOcr {
     tall.forEach(({ i: n }, j) => {
       for (const alt of [res[boxes.length + j], res[boxes.length + tall.length + j]]) {
         const cur = out[n]
-        if (alt && cur && alt.confidence > cur.confidence) out[n] = { ...alt, turned: true }
+        // read turned: no positions along the box
+        if (alt && cur && alt.confidence > cur.confidence)
+          out[n] = { ...alt, chars: null, turned: true }
       }
     })
     if (this.rec2) {
@@ -316,6 +352,50 @@ export class LineOcr {
         const cur = out[n]
         if (alt && cur && mixedLatin(alt.text) < mixedLatin(cur.text))
           out[n] = { ...alt, turned: false }
+      })
+    }
+    return out
+  }
+
+  /**
+   * The ๙ check (2.2.1, LineOCR._nine_pass): each ๕ of a kept, horizontal line whose characters
+   * are known goes to judge9 as a window of the line around where it was read; from the threshold
+   * up it becomes ๙. Returns {index: (raw text, characters)} for the lines with one changed.
+   */
+  async ninePass(
+    gray: Gray,
+    boxes: readonly Quad[],
+    reads: readonly BoxRead[],
+    frag: ReadonlySet<number>,
+  ): Promise<Map<number, { raw: string; chars: CharSpan[] }>> {
+    const out = new Map<number, { raw: string; chars: CharSpan[] }>()
+    if (!this.judge9) return out
+    const at: [number, number][] = []
+    const windows: Gray[] = []
+    reads.forEach((r, i) => {
+      const box = boxes[i]
+      const ch = r.chars
+      if (frag.has(i) || !box || !r.text.includes('๕') || !ch || ch.length === 0) return
+      if (ch.map((c) => c.ch).join('') !== r.text) return
+      const { w, h } = quadSize(box)
+      if (h >= 1.5 * w) return // a vertical run: read turned, its places are not these
+      const line = cutLine(gray, box, h, w)
+      ch.forEach((c, k) => {
+        if (c.ch !== '๕') return
+        at.push([i, k])
+        windows.push(nineWindow(line, c.x0, c.x1))
+      })
+    })
+    for (let b = 0; b < at.length; b += NINE.batch) {
+      const part = windows.slice(b, b + NINE.batch)
+      const res = await this.judge9(nineTensor(part), [part.length, 1, NINE.height, NINE.width])
+      at.slice(b, b + NINE.batch).forEach(([i, k], n) => {
+        if ((res.data[n] ?? 0) < NINE.threshold) return
+        const ch = [...(out.get(i)?.chars ?? reads[i]?.chars ?? [])]
+        const c = ch[k]
+        if (!c) return
+        ch[k] = { ...c, ch: '๙' }
+        out.set(i, { raw: ch.map((x) => x.ch).join(''), chars: ch })
       })
     }
     return out
@@ -369,6 +449,7 @@ export class LineOcr {
       this.readBoxes(gray, grown, noProgress),
     )
     for (const j of absorbed) frag.add(j)
+    const nine = await this.ninePass(gray, boxes, reads, frag)
     const t2 = performance.now()
     const hmed = boxes.length > 0 ? lineHeight(boxes) : 1
     const back = invertAffine(toPage)
@@ -387,10 +468,16 @@ export class LineOcr {
         const r = reads[i]
         const box = boxes[i]
         if (!r || !box) continue
-        const text = decimalPoint(clean(r.text))
+        let text = decimalPoint(clean(r.text))
         if (dropReason(text, r.confidence, quadHeight(box) / hmed) !== null) {
           dropped++
           continue
+        }
+        // the ๙ check last, so a changed digit cannot sway any other decision
+        const nined = nine.get(i)
+        if (nined) {
+          const next = decimalPoint(clean(nined.raw))
+          if (onlyNines(text, next)) text = next
         }
         parts.push(text)
         lines.push({

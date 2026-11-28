@@ -48,13 +48,14 @@ async function load(base: string, ortBase: string): Promise<LineOcr> {
   ort.env.wasm.numThreads = self.crossOriginIsolated
     ? Math.min(4, self.navigator.hardwareConcurrency || 1)
     : 1
-  const [det, rec, rec2, dict] = await Promise.all([
+  const [det, rec, rec2, judge9, dict] = await Promise.all([
     network(`${base}det.onnx`),
     network(`${base}rec.onnx`),
     network(`${base}rec2.onnx`),
+    network(`${base}judge9.onnx`),
     fetchBytes(`${base}rec_dict.txt`).then((b) => new TextDecoder().decode(b)),
   ])
-  return new LineOcr(det, rec, LineOcr.charset(dict), rec2)
+  return new LineOcr(det, rec, LineOcr.charset(dict), rec2, judge9)
 }
 
 self.addEventListener('message', (event: MessageEvent<ToWorker>) => {
