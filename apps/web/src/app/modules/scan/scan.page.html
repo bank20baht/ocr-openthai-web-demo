@@ -55,9 +55,8 @@
 
   <div class="split">
     <baht-card heading="ตัวอย่างเอกสาร" [subtitle]="page()?.name ?? 'ยังไม่ได้เลือกไฟล์'">
-      @if (page()) {
       <div data-slot="actions" class="actions">
-        @if (region()) {
+        @if (page()) { @if (region()) {
         <baht-button
           variant="ghost"
           size="sm"
@@ -77,8 +76,8 @@
         >
           {{ selecting() ? 'ยกเลิกการเลือก' : 'อ่านเฉพาะส่วน' }}
         </baht-button>
+        }
       </div>
-      }
       <div class="pane">
         @if (page(); as p) { @if (selecting()) {
         <p class="hint">ลากกรอบบนภาพรอบส่วนที่ต้องการอ่าน</p>
