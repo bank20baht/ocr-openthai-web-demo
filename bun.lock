@@ -38,7 +38,7 @@
         "@angular/core": "^22.2.0",
         "@angular/platform-browser": "^22.2.0",
         "@pdf-lib/fontkit": "1.1.1",
-        "dompurify": "3.4.17",
+        "dompurify": "3.5.1",
         "heic-to": "1.6.7",
         "marked": "18.1.3",
         "onnxruntime-web": "1.30.0",
@@ -59,6 +59,9 @@
         "wrangler": "^4.164.0",
       },
     },
+  },
+  "overrides": {
+    "cross-spawn": "^7.1.0",
   },
   "packages": {
     "@20baht/angular": ["@20baht/angular@0.6.0", "", { "peerDependencies": { "@20baht/app": ">=0.1.1 <0.2.0", "@20baht/dashboard": ">=0.2.10 <0.3.0", "@20baht/live": ">=0.1.0 <0.2.0", "@20baht/script-editor": ">=0.4.0 <0.5.0", "@20baht/sheet": ">=0.1.0 <0.2.0", "@20baht/stickers": ">=0.1.0 <0.2.0", "@20baht/store": ">=0.6.0 <0.7.0", "@20baht/ui": ">=0.6.0 <0.7.0", "@angular/core": ">=20.0.0", "@angular/router": ">=20.0.0" }, "optionalPeers": ["@20baht/app", "@20baht/dashboard", "@20baht/live", "@20baht/script-editor", "@20baht/sheet", "@20baht/stickers", "@20baht/store", "@angular/router"] }, "sha512-eIyIDV27LfqV6jm4MSpXzPG/3iOty1BI4q+HxAk2DY7ElFJ7rlVMBWIkTajIib1QfPhzP6me58cmNWvorZo1ow=="],
@@ -895,7 +898,7 @@
 
     "cosmiconfig": ["cosmiconfig@9.0.2", "", { "dependencies": { "env-paths": "^2.2.1", "import-fresh": "^3.3.0", "js-yaml": "^4.1.0", "parse-json": "^5.2.0" }, "peerDependencies": { "typescript": ">=4.9.5" }, "optionalPeers": ["typescript"] }, "sha512-gtTZxTDau1wL7Y7zifc2dd8jHSK/k6BTx/2Xp/BpdlAdnlYWFVt7qhJqgwi7637yRwRQ3qL4ZidbB4I8tA5VOg=="],
 
-    "cross-spawn": ["cross-spawn@7.0.6", "", { "dependencies": { "path-key": "^3.1.0", "shebang-command": "^2.0.0", "which": "^2.0.1" } }, "sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA=="],
+    "cross-spawn": ["cross-spawn@7.1.2", "", { "dependencies": { "path-key": "^3.1.0", "shebang-command": "^2.0.0", "which": "^2.0.1" } }, "sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg=="],
 
     "css-select": ["css-select@7.0.0", "", { "dependencies": { "boolbase": "^2.0.0", "css-what": "^8.0.0", "domhandler": "^6.0.1", "domutils": "^4.0.2", "nth-check": "^3.0.1" } }, "sha512-snmjEVXy+1LnwXdxhYvTMj1d9tOh4HxkA1YmoayVBeeyR2C14Pum7fcxJIm4SswYspVy866eYNwlH6xC3/VH5g=="],
 
@@ -945,7 +948,7 @@
 
     "domhandler": ["domhandler@6.0.1", "", { "dependencies": { "domelementtype": "^3.0.0" } }, "sha512-gYzvtM72ZtxQO0T048kd6HWSbbGCNOUwcnfQ01cqIJ4X2IYKFFHZ5mKvrQETcFXxsRObZulDaKmy//R7TPtsBg=="],
 
-    "dompurify": ["dompurify@3.4.17", "", { "optionalDependencies": { "@types/trusted-types": "^2.0.7" } }, "sha512-B/pSlYVHQ58kqISD/yDjuJ1yfzI34m1gF4lAod2bwSRhiN4K5Cl3H8Af7hqB2PmTL911tdEudnnXn5FnhRoz0w=="],
+    "dompurify": ["dompurify@3.5.1", "", { "optionalDependencies": { "@types/trusted-types": "^2.0.7" } }, "sha512-9fRTM0QJhaSDzR2y4Ym59AW3J3wvNIsQrFQmDilCsExEA/Daks2t5UXh75tE38PB7v8S2/3+JP1UT89Zo9YvEg=="],
 
     "domutils": ["domutils@4.0.2", "", { "dependencies": { "dom-serializer": "^3.0.0", "domelementtype": "^3.0.0", "domhandler": "^6.0.0" } }, "sha512-qI4JLRKnSzqFqr7hAlS5xQDusBCjKSEG4t4+7aNrIQMHBcsC2TGEhuyABJdYkgSewL57PNLYEiibY2iPKhKpaA=="],
 
